@@ -1,0 +1,190 @@
+"""Read corvane.db into a plan input.
+
+Six tables matter: orders, products, lines, runs, cleandowns, downtime.
+Everything else in the export is history or noise.
+
+Two things are not in the database and have to be derived here:
+  - which line can run which alloy (lines has no capability column)
+  - how long a job takes (no routing or standard-time table)
+Both come out of the 3,250 historical rows in runs.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import statistics
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime
+
+TS = "%Y-%m-%d %H:%M"
+
+# A line counts as able to run an alloy only if it has done so this many times.
+# One or two runs is as likely to be a data error or a one-off as a capability.
+CAPABILITY_MIN_RUNS = 5
+
+
+@dataclass
+class Order:
+    id: str
+    customer: str
+    product_code: str
+    alloy: str
+    chemistry: str
+    qty: float
+    priority: str
+    due: str
+    hold_hours: float | None  # None = not recorded
+    hours: dict[str, float] = field(default_factory=dict)  # stage -> hours
+
+
+@dataclass
+class Contract:
+    customer: str
+    measured_by: str  # "shipped" or "delivered"
+    grace_days: int
+    penalty_pct_per_day: float
+    target_pct: float
+
+
+@dataclass
+class PlanInput:
+    orders: list[Order]
+    lines: dict[str, list[str]]            # stage -> line ids
+    capability: dict[str, set[str]]        # line -> alloys it can run
+    changeover: dict[tuple[str, str], int]  # (from alloy, to alloy) -> minutes
+    contracts: dict[str, Contract]
+    transit_days: dict[str, int]           # customer -> median pickup to delivery
+    downtime: list[tuple[str, datetime, datetime]]
+
+
+def _rows(con: sqlite3.Connection, table: str) -> list[dict]:
+    con.row_factory = sqlite3.Row
+    return [dict(r) for r in con.execute(f"select * from {table}")]
+
+
+def _minutes(start: str, finish: str) -> float | None:
+    try:
+        return (datetime.strptime(finish, TS) - datetime.strptime(start, TS)).total_seconds() / 60
+    except (TypeError, ValueError):
+        return None
+
+
+def load(db_path: str = "data/corvane.db") -> PlanInput:
+    con = sqlite3.connect(db_path)
+
+    products = {p["product_code"]: p for p in _rows(con, "products")}
+    all_orders = {str(o["order_id"]): o for o in _rows(con, "orders")}
+    runs = _rows(con, "runs")
+
+    # --- rates and capability, both inferred from run history -------------
+    # Rate is minutes per unit, taken as a median: a handful of runs sit far
+    # outside the rest and a mean would follow them.
+    per_unit: dict[tuple[str, str], list[float]] = defaultdict(list)
+    runs_by_line_alloy: dict[tuple[str, str], int] = defaultdict(int)
+
+    for r in runs:
+        order = all_orders.get(str(r["order_id"]))
+        if not order or not order["qty"]:
+            continue
+        product = products.get(order["product_code"])
+        if not product:
+            continue
+        runs_by_line_alloy[(r["line"], product["alloy"])] += 1
+        mins = _minutes(r["started"], r["finished"])
+        if mins and mins > 0:
+            per_unit[(r["stage"], order["product_code"])].append(mins / float(order["qty"]))
+
+    rate = {k: statistics.median(v) for k, v in per_unit.items()}
+
+    capability: dict[str, set[str]] = defaultdict(set)
+    for (line, alloy), n in runs_by_line_alloy.items():
+        if n >= CAPABILITY_MIN_RUNS:
+            capability[line].add(alloy)
+
+    # --- the 22 open orders ----------------------------------------------
+    orders: list[Order] = []
+    for o in all_orders.values():
+        if o["status"] != "open":
+            continue
+        p = products[o["product_code"]]
+        hold = p["hold_hours"]
+        order = Order(
+            id=str(o["order_id"]),
+            customer=o["customer"],
+            product_code=o["product_code"],
+            alloy=p["alloy"],
+            chemistry=p["chemistry"],
+            qty=float(o["qty"]),
+            priority=o["priority"],
+            due=o["due"],
+            hold_hours=float(hold) if hold not in (None, "") else None,
+        )
+        for stage in ("prep", "coat", "inspect"):
+            mins = rate.get((stage, order.product_code))
+            order.hours[stage] = round(mins * order.qty / 60, 2) if mins else 0.0
+        orders.append(order)
+    orders.sort(key=lambda x: int(x.id))
+
+    # --- fixed facts -------------------------------------------------------
+    lines: dict[str, list[str]] = defaultdict(list)
+    for l in _rows(con, "lines"):
+        lines[l["stage"]].append(l["line"])
+
+    changeover = {
+        (c["on_the_line"], c["coming_next"]): int(c["minutes"])
+        for c in _rows(con, "cleandowns")
+    }
+
+    contracts = {
+        c["customer"]: Contract(
+            customer=c["customer"],
+            measured_by=c["on_time_measured_by"],
+            grace_days=int(c["days_allowed"]),
+            penalty_pct_per_day=float(c["late_penalty_pct_per_day"]),
+            target_pct=float(c["on_time_target_pct"]),
+        )
+        for c in _rows(con, "contracts")
+    }
+
+    # Transit only matters for customers measured on delivery, but compute it
+    # for everyone so the number is there if a contract changes.
+    legs: dict[str, list[int]] = defaultdict(list)
+    for s in _rows(con, "shipments"):
+        o = all_orders.get(str(s["order_id"]))
+        if o and s["picked_up"] and s["delivered"]:
+            mins = _minutes(s["picked_up"], s["delivered"])
+            if mins is not None:
+                legs[o["customer"]].append(round(mins / 1440))
+    transit_days = {k: round(statistics.median(v)) for k, v in legs.items()}
+
+    downtime = []
+    for d in _rows(con, "downtime"):
+        try:
+            downtime.append(
+                (d["line"], datetime.strptime(d["start"], TS), datetime.strptime(d["end"], TS))
+            )
+        except (TypeError, ValueError):
+            continue
+
+    con.close()
+    return PlanInput(
+        orders=orders,
+        lines=dict(lines),
+        capability=dict(capability),
+        changeover=changeover,
+        contracts=contracts,
+        transit_days=transit_days,
+        downtime=downtime,
+    )
+
+
+if __name__ == "__main__":
+    plan = load()
+    print(f"{len(plan.orders)} open orders")
+    print(f"coat hours: {sum(o.hours['coat'] for o in plan.orders):.1f}")
+    print("\ncoat line capability (inferred from run history):")
+    for line in plan.lines["coat"]:
+        print(f"  {line}: {', '.join(sorted(plan.capability.get(line, ())))}")
+    missing = [o.id for o in plan.orders if o.hold_hours is None]
+    print(f"\norders with no hold_hours recorded: {len(missing)} -> {', '.join(missing)}")
