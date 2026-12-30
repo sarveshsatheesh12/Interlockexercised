@@ -19,9 +19,17 @@ from datetime import datetime
 
 TS = "%Y-%m-%d %H:%M"
 
-# A line counts as able to run an alloy only if it has done so this many times.
-# One or two runs is as likely to be a data error or a one-off as a capability.
+# A line counts as able to run a product format only if it has done so this many
+# times. One or two runs is as likely to be a data error as a real capability.
+#
+# Format, not alloy, is what routes a job. Every booth has run every metal, but
+# B3 "Bond Cell" has only ever run bonded parts and B2 is the only line that has
+# run dry film. lines.csv has no capability column; this is the only place that
+# constraint exists.
 CAPABILITY_MIN_RUNS = 5
+
+
+CHEMISTRY_CLEAN_MINUTES = 45
 
 
 @dataclass
@@ -31,10 +39,12 @@ class Order:
     product_code: str
     alloy: str
     chemistry: str
+    format: str
     qty: float
     priority: str
     due: str
     hold_hours: float | None  # None = not recorded
+    dry_hours: float = 0.0    # cure time between coating and inspection
     hours: dict[str, float] = field(default_factory=dict)  # stage -> hours
 
 
@@ -51,7 +61,8 @@ class Contract:
 class PlanInput:
     orders: list[Order]
     lines: dict[str, list[str]]            # stage -> line ids
-    capability: dict[str, set[str]]        # line -> alloys it can run
+    capability: dict[str, set[str]]        # line -> product formats it can run
+    line_info: dict[str, dict]             # line -> name and stage
     changeover: dict[tuple[str, str], int]  # (from alloy, to alloy) -> minutes
     contracts: dict[str, Contract]
     transit_days: dict[str, int]           # customer -> median pickup to delivery
@@ -81,7 +92,7 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
     # Rate is minutes per unit, taken as a median: a handful of runs sit far
     # outside the rest and a mean would follow them.
     per_unit: dict[tuple[str, str], list[float]] = defaultdict(list)
-    runs_by_line_alloy: dict[tuple[str, str], int] = defaultdict(int)
+    runs_by_line_format: dict[tuple[str, str], int] = defaultdict(int)
 
     for r in runs:
         order = all_orders.get(str(r["order_id"]))
@@ -90,7 +101,7 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
         product = products.get(order["product_code"])
         if not product:
             continue
-        runs_by_line_alloy[(r["line"], product["alloy"])] += 1
+        runs_by_line_format[(r["line"], product["format"])] += 1
         mins = _minutes(r["started"], r["finished"])
         if mins and mins > 0:
             per_unit[(r["stage"], order["product_code"])].append(mins / float(order["qty"]))
@@ -98,9 +109,9 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
     rate = {k: statistics.median(v) for k, v in per_unit.items()}
 
     capability: dict[str, set[str]] = defaultdict(set)
-    for (line, alloy), n in runs_by_line_alloy.items():
+    for (line, fmt), n in runs_by_line_format.items():
         if n >= CAPABILITY_MIN_RUNS:
-            capability[line].add(alloy)
+            capability[line].add(fmt)
 
     # --- the 22 open orders ----------------------------------------------
     orders: list[Order] = []
@@ -115,10 +126,12 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
             product_code=o["product_code"],
             alloy=p["alloy"],
             chemistry=p["chemistry"],
+            format=p["format"],
             qty=float(o["qty"]),
             priority=o["priority"],
             due=o["due"],
             hold_hours=float(hold) if hold not in (None, "") else None,
+            dry_hours=float(p["dry_hours"] or 0),
         )
         for stage in ("prep", "coat", "inspect"):
             mins = rate.get((stage, order.product_code))
@@ -128,8 +141,10 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
 
     # --- fixed facts -------------------------------------------------------
     lines: dict[str, list[str]] = defaultdict(list)
+    line_info: dict[str, dict] = {}
     for l in _rows(con, "lines"):
         lines[l["stage"]].append(l["line"])
+        line_info[l["line"]] = {"name": l["name"], "stage": l["stage"], "installed": l["installed"]}
 
     changeover = {
         (c["on_the_line"], c["coming_next"]): int(c["minutes"])
@@ -172,6 +187,7 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
         orders=orders,
         lines=dict(lines),
         capability=dict(capability),
+        line_info=line_info,
         changeover=changeover,
         contracts=contracts,
         transit_days=transit_days,
@@ -183,8 +199,10 @@ if __name__ == "__main__":
     plan = load()
     print(f"{len(plan.orders)} open orders")
     print(f"coat hours: {sum(o.hours['coat'] for o in plan.orders):.1f}")
-    print("\ncoat line capability (inferred from run history):")
+    print("\ncoat line capability, by product format (inferred from run history):")
     for line in plan.lines["coat"]:
         print(f"  {line}: {', '.join(sorted(plan.capability.get(line, ())))}")
+    from collections import Counter
+    print("\nopen orders by format:", dict(Counter(o.format for o in plan.orders)))
     missing = [o.id for o in plan.orders if o.hold_hours is None]
     print(f"\norders with no hold_hours recorded: {len(missing)} -> {', '.join(missing)}")

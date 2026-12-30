@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+
+# tests/test_ui.py only:
+#   pip install playwright && playwright install chromium

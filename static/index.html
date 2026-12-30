@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corvane — coating booths, week of 11 January 2027</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light;
+    --bg:#f6f7f8; --panel:#ffffff; --sunk:#f0f1f3; --line:#dfe2e6;
+    --ink:#191919; --muted:#666666; --faint:#8a8f96;
+    --accent:#257de0; --late:#ec4647;
+    /* series slots, validated against the surfaces above.
+       No four hues in this ramp clear the colourblind floor on every pair,
+       so every block also carries its material in text. */
+    --ti:#257de0; --al:#f2a600; --ss:#008a17; --st:#5b6670;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --r:3px;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:where(:not([data-theme="light"])){
+      color-scheme: dark;
+      --bg:#121212; --panel:#191919; --sunk:#222222; --line:#333333;
+      --ink:#efefef; --muted:#9c9c9c; --faint:#7d8288;
+      --accent:#338ced; --late:#eb6263;
+      --ti:#338ced; --al:#d28e05; --ss:#0aac23; --st:#99a2ab;
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --bg:#121212; --panel:#191919; --sunk:#222222; --line:#333333;
+    --ink:#efefef; --muted:#9c9c9c; --faint:#7d8288;
+    --accent:#338ced; --late:#eb6263;
+    --ti:#338ced; --al:#d28e05; --ss:#0aac23; --st:#99a2ab;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:13.5px/1.45 var(--sans);-webkit-font-smoothing:antialiased;
+       font-feature-settings:"tnum" 1}
+  header{padding:16px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .titlerow{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.005em}
+  .when{color:var(--muted);font-size:12px;font-family:var(--mono)}
+  .bar{display:flex;gap:26px;align-items:flex-end;margin-top:14px;flex-wrap:wrap}
+  .stat .v{font-family:var(--mono);font-size:21px;font-weight:500;display:block;line-height:1.05;
+           letter-spacing:-.01em}
+  .stat .l{font-size:9.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.1em;
+           font-weight:500;margin-top:3px;display:block}
+  .stat.bad .v{color:var(--late)} .stat.good .v{color:var(--ok)}
+  .stat.click{cursor:pointer;border-bottom:1px dashed var(--muted);padding-bottom:1px}
+  .stat.click:hover .v{color:var(--accent)} .stat.click:hover .l{color:var(--accent)}
+  .stat .l{color:var(--faint)}
+  .breakdown{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);
+             padding:14px 16px}
+  .breakdown h4{margin:0 0 9px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+                color:var(--accent)}
+  .bbar{display:flex;height:18px;border-radius:2px;overflow:hidden;margin:3px 0 5px}
+  .bbar span{display:block}
+  .seg-coat{background:var(--ti)} .seg-clean{background:var(--muted)}
+  .seg-wait{background:var(--late)} .seg-spare{background:var(--sunk);
+            box-shadow:inset 0 0 0 1px var(--line)}
+  .brow{display:grid;grid-template-columns:52px minmax(0,640px) 92px;gap:10px;align-items:center;
+        font-size:12.5px;margin-bottom:7px}
+  .brow .bl{font-family:var(--mono);font-weight:600}
+  .brow .bn{font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:right}
+  .bkey{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:10px}
+  .bkey .sw{border-radius:2px}
+  .bnote{font-size:12px;color:var(--muted);margin:10px 0 0;max-width:640px}
+  .btab{border-collapse:collapse;width:100%;max-width:780px;font-size:12.5px}
+  .btab th{text-align:left;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+           color:var(--faint);font-weight:500;border-bottom:1px solid var(--line);
+           padding:5px 12px 6px 0;white-space:nowrap}
+  .btab th.n{text-align:right;padding-right:18px}
+  .btab tbody tr:hover{background:var(--sunk)}
+  .btab td{padding:4px 10px 4px 0;border-bottom:1px solid var(--line)}
+  .btab td.bl{font-family:var(--mono);font-weight:600}
+  .btab td.bn{font-family:var(--mono);text-align:right;padding-right:18px}
+  .toggle{margin-left:auto;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .seg button{border:0;background:var(--panel);color:var(--muted);padding:6px 13px;
+              font-size:12px;font-family:var(--sans);font-weight:500;cursor:pointer;
+              letter-spacing:.01em}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:600}
+  .hint{font-size:11.5px;color:var(--muted);max-width:340px;text-align:right;line-height:1.45}
+  main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0;align-items:start}
+  aside{border-right:1px solid var(--line);height:calc(100vh - 128px);overflow-y:auto;
+        background:var(--panel)}
+  .asidehd{padding:10px 16px;border-bottom:1px solid var(--line);font-size:9.5px;
+           letter-spacing:.11em;text-transform:uppercase;color:var(--faint);font-weight:500}
+  .risk{padding:9px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+  .risk:hover{background:var(--sunk)}
+  .risk.late{border-left:3px solid var(--late)}
+  .risk.sel{background:var(--sunk)}
+  .risk .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .risk .cust{font-weight:600;font-size:12.5px;letter-spacing:-.005em}
+  .risk .id{font-family:var(--mono);font-size:11px;color:var(--faint);font-weight:500}
+  .risk .sub{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+  .flag{display:inline-block;font-size:10px;letter-spacing:.01em;margin-top:4px;padding:1px 6px;border-radius:2px;
+        background:var(--sunk);border:1px solid var(--line);color:var(--accent)}
+  section{padding:16px 22px}
+  .chartwrap{overflow-x:auto;padding-bottom:8px}
+  .chart{position:relative;min-width:700px}
+  .days{position:relative;height:22px;margin-left:46px;border-bottom:1px solid var(--line)}
+  .day{position:absolute;top:0;font-size:10.5px;color:var(--muted);padding-left:7px;
+       font-family:var(--mono);letter-spacing:.02em;
+       border-left:1px solid var(--line);height:22px}
+  .day.shiponly{color:var(--accent)}
+  .rows{margin-left:46px;position:relative}
+  .row{position:relative;height:46px;border-bottom:1px solid var(--line)}
+  .rowlabel{position:absolute;left:-46px;top:15px;font-family:var(--mono);font-size:12px;
+            font-weight:600;color:var(--muted);letter-spacing:.03em}
+  .shade{position:absolute;top:0;bottom:0;background:var(--sunk);pointer-events:none}
+  .gridline{position:absolute;top:0;bottom:0;width:1px;background:var(--line);pointer-events:none}
+  .blk{position:absolute;top:6px;height:34px;z-index:2;border-radius:2px;color:#fff;font-size:11px;
+       padding:3px 5px;overflow:hidden;cursor:pointer;line-height:1.2;
+       box-shadow:0 0 0 2px var(--panel)}
+  .blk .mat{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;opacity:.8;
+            display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .blk b{display:block;white-space:nowrap;font-family:var(--mono);font-weight:600;
+         font-size:11.5px;letter-spacing:-.01em}
+  .blk.ti{background:var(--ti);color:#fff}
+  .blk.al{background:var(--al);color:#191919}
+  .blk.ss{background:var(--ss);color:#fff}
+  .blk.st{background:var(--st);color:#fff}
+  :root[data-theme="dark"] .blk.st{color:#191919}
+  @media (prefers-color-scheme:dark){
+    :root:where(:not([data-theme="light"])) .blk.st{color:#191919}
+    :root:where(:not([data-theme="light"])) .blk.al{color:#191919}
+  }
+  .blk.late{outline:2px solid var(--late);outline-offset:0}
+  .blk.sel{outline:2px solid var(--ink);outline-offset:0}
+  .blk b{font-weight:600}
+  .blk.narrow{padding:3px 2px;font-size:10px}
+  .flagdot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;
+           background:var(--late);border:1.5px solid #fff;}
+  .keybtn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:var(--r);
+          padding:5px 11px;font-size:11.5px;font-family:var(--sans);cursor:pointer;margin-left:auto;
+          white-space:nowrap}
+  .keybtn:hover{border-color:var(--accent);color:var(--accent)}
+  .keypanel{margin-top:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);
+            padding:14px 16px}
+  .keypanel h4{margin:0 0 3px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+               color:var(--accent)}
+  .keypanel table{border-collapse:collapse;width:100%;font-size:12.5px;margin-bottom:12px}
+  .keypanel td{padding:3px 8px 3px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  .keypanel td.code{font-family:var(--mono);font-weight:600;width:38px}
+  .keypanel td.nm{width:92px}
+  .keypanel .what{color:var(--muted)}
+  .keypanel p{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+  .clean{position:absolute;top:6px;height:34px;z-index:1;border-radius:3px;
+         background:repeating-linear-gradient(45deg,var(--line),var(--line) 3px,transparent 3px,transparent 6px);
+         border:1px solid var(--line)}
+  .wait{position:absolute;top:20px;height:8px;z-index:1;border-top:2px dotted var(--late)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:11px;color:var(--muted);
+          align-items:center}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;
+      vertical-align:-1px}
+  .detail{margin-top:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);
+          padding:14px 16px;font-size:13px}
+  .detail h3{margin:0 0 8px;font-size:14px}
+  .detail dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0}
+  .detail dt{color:var(--muted);font-size:12px}
+  .detail dd{margin:0;font-size:12.5px}
+  .empty{color:var(--muted);font-size:13px}
+  @media(max-width:860px){
+    main{grid-template-columns:1fr}
+    aside{height:auto;border-right:0;border-top:1px solid var(--line);order:2}
+    section{order:1}
+    .toggle{margin-left:0;align-items:flex-start}
+    .hint{text-align:left}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="titlerow">
+    <h1>Corvane — coating booths, week of 11 January 2027</h1>
+    <span class="when">planned Friday 8 Jan · 22 open orders</span>
+  </div>
+  <div class="bar" id="bar"></div>
+  <div class="breakdown" id="breakdown" hidden></div>
+</header>
+
+<main>
+  <aside>
+    <div class="asidehd" id="asidehd">At risk</div>
+    <div id="risks"></div>
+  </aside>
+  <section>
+    <div class="chartwrap"><div class="chart" id="chart"></div></div>
+    <div class="legend" id="legend"></div>
+    <div class="keypanel" id="keypanel" hidden></div>
+    <div class="detail" id="detail"><span class="empty">Select an order to see why it sits where it does.</span></div>
+  </section>
+</main>
+
+<script>
+const ALLOY = {titanium:'ti', aluminum:'al', stainless:'ss', steel:'st'};
+const MAT   = {titanium:'TI', aluminum:'AL', stainless:'SS', steel:'ST'};
+const PX = 0.225;                 // pixels per working minute
+let DATA = null, rule = 'deadline', crews = 2, overtime = false, selected = null, breakdown = null;
+
+function loadPlan(){
+  fetch(`/api/plan?crews=${crews}&overtime=${overtime}`).then(r => r.json()).then(d => { DATA = d; draw(); });
+}
+loadPlan();
+
+function draw(){
+  const s = DATA.strategies[rule], other = DATA.strategies[rule === 'deadline' ? 'material' : 'deadline'];
+  drawBar(s, other);
+  drawBreakdown(s);
+  drawChart(s);
+  drawRisks(s);
+  drawLegend();
+  drawDetail(s);
+}
+
+function overtimeNote(s) {
+  if (!overtime) return 'Every day ends at 20:00.';
+  const by = s.summary.overtime_by_day || {};
+  const days = Object.keys(by);
+  if (!days.length) return 'Not needed. No day runs past 20:00.';
+  const parts = days.map(d => {
+    const n = new Date(d + 'T00:00:00')
+      .toLocaleDateString('en-GB', { weekday: 'short' });
+    return `${n} ${by[d].toFixed(1)} h`;
+  });
+  return `Needs ${s.summary.overtime_hours.toFixed(1)} h of overtime: ${parts.join(', ')}. `
+       + `Every other day ends at 20:00.`;
+}
+
+function cleaningPhrase(from, to){
+  const d = +(to.summary.cleaning_hours - from.summary.cleaning_hours).toFixed(1);
+  if (d < 0) return `save ${Math.abs(d)} h of cleaning`;
+  if (d > 0) return `cost ${d} h more cleaning`;
+  return 'change nothing on cleaning';
+}
+
+function latePhrase(n){
+  if (n === 0) return 'with nothing late';
+  return `and make ${n} order${n === 1 ? '' : 's'} late`;
+}
+
+function hintText(s, other){
+  if (rule === 'deadline')
+    return `Recommended. Batching by material would ${cleaningPhrase(s, other)} ${latePhrase(other.summary.late)}.`;
+  const better = other.summary.late < s.summary.late;
+  return `The shop's usual rule. It ${cleaningPhrase(s, other)} going back to earliest deadline, ` +
+         `which ${better ? `drops lateness from ${s.summary.late} to ${other.summary.late}` : 'is no better here'}. ` +
+         `On-time is the plant's primary metric.`;
+}
+
+function drawBar(s, other){
+  const el = document.getElementById('bar');
+  const stat = (v, l, cls='') => `<div class="stat ${cls}"><span class="v">${v}</span><span class="l">${l}</span></div>`;
+  el.innerHTML =
+    `<div class="stat click ${s.summary.late ? 'bad' : 'good'}" data-b="late">` +
+      `<span class="v">${s.summary.late}</span><span class="l">orders late</span></div>` +
+    `<div class="stat click" data-b="cleaning"><span class="v">${s.summary.cleaning_hours} h</span>` +
+      `<span class="l">cleaning · click to break down</span></div>` +
+    `<div class="stat click" data-b="waiting"><span class="v">${s.summary.crew_wait_hours} h</span>` +
+      `<span class="l">booths waiting on a cleaner</span></div>` +
+    `<div class="stat click" data-b="hours"><span class="v">${s.totals.coating} / ${s.totals.capacity} h</span>` +
+      `<span class="l">booth hours used</span></div>` +
+    `<div class="toggle">
+       <div class="seg">
+         <button data-r="deadline" aria-pressed="${rule==='deadline'}">Earliest deadline</button>
+         <button data-r="material" aria-pressed="${rule==='material'}">Batch by material</button>
+       </div>
+       <div class="seg" style="margin-top:5px">
+         <button data-c="1" aria-pressed="${crews===1}">1 cleaning crew</button>
+         <button data-c="2" aria-pressed="${crews===2}">2 crews</button>
+       </div>
+       <div class="seg" style="margin-top:5px">
+         <button data-o="0" aria-pressed="${!overtime}">No overtime</button>
+         <button data-o="1" aria-pressed="${overtime}">Overtime if needed</button>
+       </div>
+       <p class="note" style="margin:6px 0 0">${overtimeNote(s)}</p>
+       <div class="hint">${hintText(s, other)}</div>
+     </div>`;
+  el.querySelectorAll('.stat.click').forEach(st => st.onclick = () => {
+    breakdown = (breakdown === st.dataset.b) ? null : st.dataset.b;
+    drawBreakdown(s);
+  });
+  el.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+    if (b.dataset.r) { rule = b.dataset.r; selected = null; draw(); }
+    else if (b.dataset.o) { overtime = b.dataset.o === '1'; selected = null; loadPlan(); }
+    else { crews = +b.dataset.c; selected = null; loadPlan(); }
+  });
+}
+
+function drawBreakdown(s){
+  const panel = document.getElementById('breakdown');
+  if (!breakdown){ panel.hidden = true; return; }
+  panel.hidden = false;
+  if (breakdown === 'cleaning') return drawCleaning(s);
+  if (breakdown === 'waiting')  return drawWaiting(s);
+  if (breakdown === 'late')     return drawLate(s);
+  const t = s.totals, cap = t.capacity;
+  const bar = (o, capacity) => {
+    const pct = v => (100 * v / capacity).toFixed(2) + '%';
+    return `<div class="bbar">
+      <span class="seg-coat"  style="width:${pct(o.coating)}"  title="coating ${o.coating} h"></span>
+      <span class="seg-clean" style="width:${pct(o.cleaning)}" title="being cleaned ${o.cleaning} h"></span>
+      <span class="seg-wait"  style="width:${pct(o.waiting)}"  title="waiting for a cleaner ${o.waiting} h"></span>
+      <span class="seg-spare" style="width:${pct(o.spare)}"    title="spare ${o.spare} h"></span>
+    </div>`;
+  };
+  let html = `<h4>Where the week goes — booth hours, all three booths added together</h4>`;
+  html += `<div class="brow"><span class="bl">All</span><span>${bar(t, cap)}</span>
+           <span class="bn">${cap} h</span></div>`;
+  Object.entries(s.booths).forEach(([code, b]) => {
+    html += `<div class="brow"><span class="bl">${code}</span><span>${bar(b, b.capacity)}</span>
+             <span class="bn">${b.capacity} h</span></div>`;
+  });
+  html += `<div class="bkey">
+      <span><span class="sw seg-coat"></span>coating ${t.coating} h</span>
+      <span><span class="sw seg-clean"></span>being cleaned ${t.cleaning} h</span>
+      <span><span class="sw seg-wait"></span>waiting for a cleaner ${t.waiting} h</span>
+      <span><span class="sw seg-spare"></span>spare ${t.spare} h</span>
+    </div>
+    <p class="bnote">Each booth has ${s.booths[Object.keys(s.booths)[0]].capacity} hours available
+    (Monday to Thursday, ${DATA.week.shift[0]} to ${DATA.week.shift[1]}). Friday is excluded — anything produced then has no pickup left.</p>`;
+  panel.innerHTML = html;
+}
+
+function drawCleaning(s){
+  const rows = s.blocks.filter(b => b.changeover)
+                       .sort((a, b2) => b2.changeover - a.changeover);
+  let html = `<h4>Every cleandown in this plan — ${s.summary.cleaning_hours} h in total</h4>`;
+  html += `<table class="btab"><thead><tr><th>Booth</th><th>Why it was cleaned</th><th class="n">Minutes</th>
+           <th>So this can run</th><th class="n">Cleaning starts</th></tr></thead><tbody>`;
+  rows.forEach(b => {
+    html += `<tr><td class="bl">${b.line}</td>
+      <td>${b.clean_reason || '—'}</td>
+      <td class="bn">${b.changeover}</td>
+      <td>${b.order_id} ${b.customer}</td>
+      <td class="bn">${b.start_label}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  html += `<p class="bnote">Read a row as: this booth was running the first material, the next job needs the
+    second, so it has to be cleaned out in between \u2014 residue from one ruins the next part. Leaving steel
+    costs up to 150 minutes; leaving titanium costs 15. Grouping the same material together is what the other
+    rule tries to do.</p>`;
+  document.getElementById('breakdown').innerHTML = html;
+}
+
+function drawWaiting(s){
+  const rows = s.blocks.filter(b => b.crew_wait).sort((a, b2) => b2.crew_wait - a.crew_wait);
+  let html = `<h4>Booths standing empty waiting for a cleaner — ${s.summary.crew_wait_hours} h in total</h4>`;
+  if (!rows.length) html += `<p class="bnote">None. Every cleandown started the moment the booth was free.</p>`;
+  else {
+    html += `<table class="btab"><thead><tr><th>Booth</th><th class="n">Standing empty</th><th>Order held up</th><th class="n">Cleaning finally starts</th></tr></thead><tbody>`;
+    rows.forEach(b => {
+      html += `<tr><td class="bl">${b.line}</td><td class="bn">${b.crew_wait} min</td>
+        <td>${b.order_id} ${b.customer}</td><td class="bn">${b.start_label}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  html += `<p class="bnote">This is not cleaning time. It is a booth with nothing in it, waiting for the
+    cleaner to finish somewhere else. With ${DATA.crews === 1 ? 'a second crew' : 'only one crew'}
+    this figure would be ${DATA.crews === 1 ? 'far smaller' : 'far larger'}.</p>`;
+  document.getElementById('breakdown').innerHTML = html;
+}
+
+function drawLate(s){
+  const rows = s.risks.filter(r => r.late);
+  let html = `<h4>${rows.length ? rows.length + ' order' + (rows.length === 1 ? '' : 's') + ' will miss' : 'Nothing is late'}</h4>`;
+  if (!rows.length) html += `<p class="bnote">Every order finishes inside its deadline under this plan.</p>`;
+  else {
+    html += `<table class="btab"><thead><tr><th>Order</th><th>Customer</th><th>Must finish</th><th class="n">Penalty</th><th>Why</th></tr></thead><tbody>`;
+    rows.forEach(r => {
+      html += `<tr><td class="bl">${r.order_id}</td><td>${r.customer}</td>
+        <td>${r.finish_by}</td><td class="bn">${r.penalty ? r.penalty + '%/day' : '—'}</td>
+        <td>${r.flags.join('; ') || 'coating finishes after the deadline'}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  document.getElementById('breakdown').innerHTML = html;
+}
+
+function drawChart(s){
+  const mpd = DATA.week.minutes_per_day, W = mpd * PX;
+  let days = '<div class="days">';
+  DATA.week.days.forEach((d, i) => {
+    days += `<div class="day ${d.ship_only?'shiponly':''}" style="left:${i*W}px;width:${W}px">${d.label}${d.ship_only?' · ship only':''}</div>`;
+  });
+  days += '</div>';
+
+  let rows = '<div class="rows">';
+  DATA.lines.forEach(line => {
+    rows += `<div class="row" data-line="${line}"><span class="rowlabel">${line}</span>`;
+    DATA.week.days.forEach((d, i) => {
+      if (d.ship_only) rows += `<div class="shade" style="left:${i*W}px;width:${W}px"></div>`;
+      if (i) rows += `<div class="gridline" style="left:${i*W}px"></div>`;
+    });
+    const onLine = s.blocks.filter(b => b.line === line).sort((a, b2) => a.start - b2.start);
+    onLine.forEach((b, i) => {
+      const x = b.start * PX;
+      const natural = (b.end - b.start) * PX;
+      // Never let a short job spill over the next one: it would cover it and
+      // swallow its clicks. Clamp to the gap, keep a visible minimum.
+      const next = onLine[i + 1];
+      const room = next ? (next.start - b.start) * PX - 2 : Infinity;
+      const w = Math.max(Math.min(Math.max(natural, 18), room), 7);
+      const cs = b.clean_start != null ? b.clean_start : b.start - b.changeover;
+      if (b.crew_wait) rows += `<div class="wait" style="left:${(cs - b.crew_wait) * PX}px;width:${b.crew_wait * PX}px" title="booth standing empty ${b.crew_wait} min, waiting on a cleaner"></div>`;
+      if (b.changeover) rows += `<div class="clean" style="left:${cs * PX}px;width:${b.changeover * PX}px" title="cleandown ${b.changeover} min"></div>`;
+      const narrow = w < 74;
+      const label = narrow
+        ? `<span class="mat">${MAT[b.alloy]}</span><b>${b.order_id}</b>`
+        : `<span class="mat">${MAT[b.alloy]} \u00b7 ${b.customer.split(' ')[0]}</span><b>${b.order_id}</b>`;
+      const tip = `${b.customer} · ${b.order_id} · ${b.hours} h on ${b.line}` +
+                  (b.flags.length ? ` — ${b.flags.join('; ')}` : '');
+      rows += `<div class="blk ${ALLOY[b.alloy]} ${b.late?'late':''} ${narrow?'narrow':''} ${selected===b.order_id?'sel':''}"
+                 data-id="${b.order_id}" style="left:${x}px;width:${w}px" title="${tip}">
+                 ${label}${b.flags.length?'<span class="flagdot"></span>':''}</div>`;
+    });
+    rows += '</div>';
+  });
+  rows += '</div>';
+
+  const el = document.getElementById('chart');
+  el.innerHTML = days + rows;
+  el.style.width = (DATA.week.days.length * W + 46) + 'px';
+  el.querySelectorAll('.blk').forEach(b =>
+    b.onclick = () => { selected = b.dataset.id; draw(); });
+}
+
+function drawRisks(s){
+  const n = s.summary.late;
+  document.getElementById('asidehd').textContent =
+    n ? `${n} will miss · then least room first` : 'Nothing late · least room first';
+  document.getElementById('risks').innerHTML = s.risks.map(r => `
+    <div class="risk ${r.late?'late':''} ${selected===r.order_id?'sel':''}" data-id="${r.order_id}">
+      <div class="top"><span class="cust">${r.customer}</span><span class="id">${r.order_id}</span></div>
+      <div class="sub">${r.alloy} · ${r.coat_hours.toFixed(1)} h · finish by ${r.finish_by} · ${r.slack_days} day${r.slack_days===1?'':'s'} room${r.penalty?` · ${r.penalty}%/day`:''}</div>
+      ${r.late?'<span class="flag" style="color:var(--late)">will miss</span>':''}
+      ${r.flags.map(f => `<span class="flag">${f}</span>`).join('')}
+    </div>`).join('');
+  document.querySelectorAll('.risk').forEach(el =>
+    el.onclick = () => { selected = el.dataset.id; draw(); });
+}
+
+function drawLegend(){
+  document.getElementById('legend').innerHTML =
+    Object.entries(ALLOY).map(([name, c]) =>
+      `<span><span class="sw" style="background:var(--${c})"></span>${MAT[name]} ${name}</span>`).join('') +
+    `<span><span class="sw" style="background:repeating-linear-gradient(45deg,var(--line),var(--line) 3px,transparent 3px,transparent 6px);border:1px solid var(--line)"></span>cleandown</span>` +
+    `<span><span class="sw" style="border-top:2px dotted var(--late);background:none"></span>waiting on a cleaner</span>` +
+    `<span><span class="sw" style="background:var(--late);border-radius:50%"></span>needs attention — click it</span>` +
+    `<button class="keybtn" id="keybtn">What are B1, P2, I1?</button>`;
+  const btn = document.getElementById('keybtn');
+  btn.onclick = () => {
+    const kp = document.getElementById('keypanel');
+    kp.hidden = !kp.hidden;
+    btn.textContent = kp.hidden ? 'What are B1, P2, I1?' : 'Hide the key';
+    if (!kp.hidden) drawKey();
+  };
+}
+
+function drawKey(){
+  const WHAT = {
+    prep: 'Chemical baths that clean and etch the bare material so coating will stick. Once a part leaves the tank it has only a few hours before it must be coated.',
+    coat: 'Spray booths. The part goes in bare and comes out coated. One part at a time, and switching material means cleaning the booth out first.',
+    inspect: 'Benches where coating thickness is measured and the part passes or fails.'
+  };
+  const TITLE = {prep:'Prep', coat:'Paint — the booths you are scheduling', inspect:'Inspection'};
+  let html = '';
+  ['coat','prep','inspect'].forEach(stage => {
+    html += `<h4>${TITLE[stage]}</h4><p>${WHAT[stage]}</p><table>`;
+    DATA.stages[stage].forEach(code => {
+      const info = DATA.line_info[code] || {};
+      const runs = (DATA.capability[code] || []).join(', ') || 'no history';
+      html += `<tr><td class="code">${code}</td><td class="nm">${info.name || ''}</td>
+               <td class="what">runs ${runs}${info.installed?` · installed ${info.installed}`:''}</td></tr>`;
+    });
+    html += '</table>';
+  });
+  html += `<p style="margin-bottom:0">Only the booths are scheduled here. Prep is pinned backwards from each
+           booth slot by the hold window, and inspection follows. Which line a job can use is decided by
+           its <strong>format</strong> (primer, dry film, bond), not its material.</p>`;
+  document.getElementById('keypanel').innerHTML = html;
+}
+
+function drawDetail(s){
+  const el = document.getElementById('detail');
+  if (!selected){ el.innerHTML = '<span class="empty">Select an order to see why it sits where it does.</span>'; return; }
+  const b = s.blocks.find(x => x.order_id === selected);
+  const r = s.risks.find(x => x.order_id === selected);
+  if (!b || !r){ el.innerHTML = '<span class="empty">Not scheduled.</span>'; return; }
+  el.innerHTML = `<h3>${r.customer} — order ${r.order_id}${r.priority==='RUSH'?' · RUSH':''}</h3>
+    <dl>
+      <dt>Coats on</dt><dd>${b.line}, ${b.start_label} to ${b.end_label} (${b.hours} h)</dd>
+      <dt>Part</dt><dd>${b.qty} × ${b.product} — ${b.alloy}, ${b.chemistry}</dd>
+      <dt>Deadline</dt><dd>due ${r.due}, ship by ${r.ship_by}, finish by <strong>${r.finish_by}</strong></dd>
+      <dt>Why that date</dt><dd>measured on ${r.measured_by}, ${r.grace_days} grace day${r.grace_days===1?'':'s'}${r.measured_by==='delivered'?', minus transit':''}</dd>
+      <dt>Room</dt><dd>${r.slack_days} production day${r.slack_days===1?'':'s'}${r.penalty?` · ${r.penalty}%/day penalty if missed`:' · no penalty'}</dd>
+      <dt>Prep</dt><dd>${r.prep_start ? `${r.prep_line}, start ${r.prep_start}, finish ${r.prep_end}${r.hold_hours?` — must coat within ${r.hold_hours} h of that`:' — no hold window recorded'}` : 'no prep line free in its hold window'}</dd>
+      <dt>Inspect</dt><dd>${r.inspect_start ? `${r.inspect_line}, ${r.inspect_start} to ${r.inspect_end}${r.dry_hours?` (after ${r.dry_hours} h cure)`:''}` : 'not scheduled'}</dd>
+      <dt>Cleandown</dt><dd>${b.changeover ? `${b.changeover} min cleandown before it${b.crew_wait?`, plus ${b.crew_wait} min standing empty waiting on a cleaner`:''}` : 'none \u2014 same material as the job before it'}</dd>
+      ${r.flags.length?`<dt>Flags</dt><dd>${r.flags.join(' · ')}</dd>`:''}
+    </dl>`;
+}
+</script>
+</body>
+</html>
