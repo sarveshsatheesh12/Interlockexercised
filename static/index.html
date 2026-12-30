@@ -237,20 +237,24 @@ function crewNote() {
   const at = n => c.find(x => x.crews === n);
   const one = at(1), two = at(2), three = at(3);
   if (!one || !two) return '';
-  const plural = n => n === 1 ? '1 order' : `${n} orders`;
-  // The third crew is in the data only to show the constraint stops binding.
-  const saturates = three && three.late === two.late
-    ? ` A third crew saves no orders.`
+  const n = k => k === 1 ? '1 order' : `${k} orders`;
+
+  // Orders still late with the most crews we model cannot be fixed by cleaning
+  // capacity at all. Saying so stops Tessa spending her one lever on them.
+  const floor = (three || two).late_ids || [];
+  const stuck = floor.length
+    ? ` ${floor.join(' and ')} stay${floor.length === 1 ? 's' : ''} late at every crew count, `
+      + `so ${floor.length === 1 ? 'it is' : 'they are'} not a cleaning problem.`
     : '';
+
   if (two.late === 0 && one.late > 0) {
-    return `Two crews clears the week. One leaves ${plural(one.late)} late.${saturates} `
-         + rosterPhrase();
+    return `Two crews clears the week. One leaves ${n(one.late)} late. ` + rosterPhrase();
   }
   if (one.late === two.late) {
-    return `Both leave ${plural(two.late)} late, so the second crew only cuts idle time `
-         + `(${one.idle_hours} h to ${two.idle_hours} h).`;
+    return `Both leave ${n(two.late)} late, so the second crew only cuts idle time `
+         + `(${one.idle_hours} h to ${two.idle_hours} h).${stuck} ` + rosterPhrase();
   }
-  return `One crew leaves ${plural(one.late)} late, two leaves ${plural(two.late)}.${saturates}`;
+  return `Two crews leaves ${n(two.late)} late, one leaves ${n(one.late)}.${stuck} ` + rosterPhrase();
 }
 
 function overtimeNote(s) {

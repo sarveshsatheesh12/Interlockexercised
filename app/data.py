@@ -48,6 +48,7 @@ class Order:
     hold_hours: float | None  # None = not recorded
     dry_hours: float = 0.0    # cure time between coating and inspection
     hours: dict[str, float] = field(default_factory=dict)  # stage -> hours
+    material_ready: datetime | None = None   # None means the stock is on site
 
 
 @dataclass
@@ -83,6 +84,25 @@ def _minutes(start: str, finish: str) -> float | None:
         return (datetime.strptime(finish, TS) - datetime.strptime(start, TS)).total_seconds() / 60
     except (TypeError, ValueError):
         return None
+
+
+def _material_ready(con: sqlite3.Connection) -> dict[str, datetime]:
+    """When each raw-stock item is actually on the floor.
+
+    `stock.status` is "on site", "low" or "due in". Anything not on site has an
+    `arrives` timestamp, and until it lands the parts do not exist, so no stage
+    of that order can run. "low" is treated as available: it means a thin bin,
+    not an empty one, and nothing in the data says how thin.
+    """
+    out: dict[str, datetime] = {}
+    for r in _rows(con, "stock"):
+        if r.get("status") != "due in" or not r.get("arrives"):
+            continue
+        try:
+            out[r["stock"]] = datetime.strptime(str(r["arrives"]), "%Y-%m-%d %H:%M")
+        except ValueError:
+            continue
+    return out
 
 
 def _chemistry_clean_minutes(con: sqlite3.Connection) -> int:
@@ -168,6 +188,7 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
             capability[line].add(fmt)
 
     # --- the 22 open orders ----------------------------------------------
+    ready = _material_ready(con)
     orders: list[Order] = []
     for o in all_orders.values():
         if o["status"] != "open":
@@ -180,6 +201,7 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
             product_code=o["product_code"],
             alloy=p["alloy"],
             chemistry=p["chemistry"],
+            material_ready=ready.get(p["raw_stock"]),
             format=p["format"],
             qty=float(o["qty"]),
             priority=o["priority"],

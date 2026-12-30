@@ -220,6 +220,9 @@ def api_plan(crews: int = 2, overtime: bool = False) -> JSONResponse:
                 "idle_hours": round(
                     build(plan_input, deadlines, "deadline", crews=n, overtime=overtime).crew_wait_hours, 1
                 ),
+                "late_ids": sorted(
+                    build(plan_input, deadlines, "deadline", crews=n, overtime=overtime).late
+                ),
             }
             for n in (1, 2, 3)
         ],

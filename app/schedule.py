@@ -171,16 +171,19 @@ def working_minutes_between(start: datetime, end: datetime, shift_end: time | No
     Skips nights and weekends."""
     if end <= start:
         return 0.0
-    t = snap(start)
+    # snap must use the same end-of-day as the measurement, or a block placed in
+    # overtime gets snapped past its own start and measures zero.
+    cap = shift_end or _END
+    t = snap(start, cap)
     total = 0.0
     while t < end:
-        end_of_shift = datetime.combine(t.date(), shift_end or _END)
+        end_of_shift = datetime.combine(t.date(), cap)
         segment_end = min(end_of_shift, end)
         if segment_end > t:
             total += (segment_end - t).total_seconds() / 60
         if end_of_shift >= end:
             break
-        t = snap(end_of_shift)
+        t = snap(end_of_shift, cap)
     return total
 
 
@@ -227,7 +230,19 @@ ALLOY_ORDER = ["steel", "stainless", "aluminum", "titanium"]
 
 
 def by_deadline(orders: list[Order], deadlines: dict[str, Deadline]) -> list[Order]:
-    return sorted(orders, key=lambda o: (deadlines[o.id].finish_by, -o.hours["coat"]))
+    """Earliest finish-by first; within a day, whatever can actually run.
+
+    The middle term matters more than it looks. A greedy pass places each order on
+    the booth that frees up soonest and then marks that booth busy -- so an order
+    whose metal has not arrived will reserve a booth and leave it standing empty
+    until the lorry shows up, while an order that is ready and due sooner queues
+    behind it. Sorting ready work ahead of waiting work inside each deadline group
+    costs nothing and stops the scheduler from blocking a booth with a job that
+    cannot start.
+    """
+    return sorted(orders, key=lambda o: (deadlines[o.id].finish_by,
+                                         o.material_ready or datetime.min,
+                                         -o.hours["coat"]))
 
 
 # Within a metal, keep one chemistry together before flipping to the other.
@@ -321,6 +336,16 @@ def build(
     for order in orders:
         deadline_end = datetime.combine(deadlines[order.id].finish_by, out.shift_end)
 
+        # Nothing can run before the metal is on the floor. The constraint lands on
+        # prep, not on coating: prep cannot start before the parts arrive and has to
+        # finish just inside the hold window, so the earliest a booth slot can open
+        # is arrival plus prep. Cleaning is placed after arrival too, which is
+        # slightly conservative -- a booth could be cleaned while waiting -- and that
+        # is the right direction to be wrong in a plan someone commits to.
+        release = week_open
+        if order.material_ready:
+            release = advance(snap(order.material_ready), order.hours["prep"] * 60)
+
         def pick(cap: time, order=order):
             """Best booth for this order if its day may run until `cap`."""
             chosen = None
@@ -331,11 +356,16 @@ def build(
                 if minutes:
                     # The changeover needs the crew. If the crew is busy the line waits.
                     first_free = min(crew_free)
-                    clean_start = start_within_shift(max(line_free[line], first_free), minutes, cap)
-                    wait = working_minutes_between(line_free[line], clean_start, cap)
+                    clean_start = start_within_shift(max(line_free[line], first_free, release), minutes, cap)
+                    # Only time lost to the crew being busy counts here. The booth
+                    # may also be idle waiting for metal to arrive, which is a
+                    # materials problem, not a cleaning one -- counting it as crew
+                    # wait would inflate the one number Tessa uses to judge staffing.
+                    could_clean = max(line_free[line], release)
+                    wait = working_minutes_between(could_clean, clean_start, cap)
                     start = advance(clean_start, minutes, cap)
                 else:
-                    clean_start = snap(line_free[line], cap)
+                    clean_start = snap(max(line_free[line], release), cap)
                     wait = 0.0
                     start = clean_start
                 end = advance(start, order.hours["coat"] * 60, cap)

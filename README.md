@@ -90,7 +90,19 @@ shift a person works decides whether a line can run at all.
 order is placed inside the normal day first, and only borrows the 20:00–22:00
 window when that is the single thing that saves its date. The page reports the
 hours the plan *spends*, by day, not the hours it is *allowed* to spend. A plan
-that needs 1.9 hours on Thursday says so; the other three days still end at 20:00.
+that needs 0.9 hours on Tuesday says so; the other days still end at 20:00.
+
+**Nothing is scheduled before its metal arrives.** Seven of the 22 orders have
+stock marked `due in`: stainless castings land Monday 14:00, masked parts Tuesday
+08:00. The constraint binds on prep rather than coating, because prep cannot start
+before the parts exist and has to finish just inside the hold window — so the
+earliest a booth slot can open is arrival plus prep time. Cleaning is placed after
+arrival too, which is marginally conservative (a booth could be cleaned while
+waiting), and that is the right direction to be wrong in a plan someone commits to.
+
+This was the single largest correctness fix in the build. Before it, the Gantt put
+orders in Monday slots when their metal landed Wednesday — not an incomplete plan
+but a wrong one, and the kind a planner would build her week around.
 
 **Capability is inferred from run history, because there is no capability column.**
 `lines.csv` does not say what each line can do. Five or more historical runs of a
@@ -116,8 +128,14 @@ at exactly the matrix value; 125 were booked at 45 where the matrix says 15 — 
 chemistry change riding along with a cheap metal clean, charged at the stricter
 rate. **Not one row was booked at matrix + 45.** So the rule is
 `max(metal, 45 if chemistry changes)`: the line is cleaned once, to whichever
-standard is higher. Missing this hides about five hours of cleandown a week and
-three late orders.
+standard is higher.
+
+What it is worth is less dramatic than it first looked, and the honest version is
+more interesting. Charging it costs 0.7 hours of extra cleandown on this book — and
+produces *three* late orders rather than four. Pricing a changeover correctly
+changed the sequence, and the sequence change outweighed the cost. That is a
+greedy heuristic being non-monotone, not the rule paying for itself, and it is a
+reminder that this is a heuristic rather than a solver.
 
 The 45 is **measured from `cleaning_log` at load time**, not written into the
 source. If Corvane's chemistry clean were 30 minutes, the tool would charge 30. The
@@ -136,39 +154,56 @@ the office system, and Dana says the office system is always a day behind, while
 clean, the floor data won — and `tables.csv` is why that was the defensible call
 rather than a hunch.
 
-**The second cleaning crew is worth five orders, and the third is worth nothing.**
+**The second cleaning crew is worth five orders.**
 
-| crews | late | booth idle |
-|---|---|---|
-| 1 | 5 | 57.2 h |
-| 2 | **0** | 4.7 h |
-| 3 | 0 | 0.2 h |
-| 4 | 0 | 0.2 h |
+| crews | late | with overtime | booth idle waiting on a cleaner |
+|---|---|---|---|
+| 1 | 8 | 2 | 37.6 h |
+| 2 | **3** | **2** | 16.6 h |
+| 3 | 1 | 0 | 1.4 h |
 
-Two is not a floor I hope is sufficient — it is the knee of the curve, the point
-where the constraint stops binding. A third crew buys 4.5 hours of booth idle and
-zero orders; a fourth buys nothing measurable at all. `crew_plan` says two is
-staffable every day of this week, so the recommendation is both justified and
-achievable. The page states this under the toggle rather than asking Tessa to pick
-a number she has no basis to pick. Nothing else on the page comes close — overtime
+`crew_plan` says two crews is staffable every day of this week, which is why two is
+the default. A third would clear more, and the roster has five spare operators on
+Thursday, so it is not impossible — but it is a staffing argument Tessa would have
+to win, not a dial she can turn.
+
+The page states this under the toggle rather than asking her to pick a number she
+has no basis to pick, and it names the orders that **no** crew count fixes, so she
+does not spend her one lever on them. Nothing else on the page comes close — overtime
 rescues one order, and perfect changeover sequencing is worth 15 minutes (see
 below). If Tessa gets one decision right this week, it is this one.
 
-**"Halvard pays the bills" is miscalibrated.** Halvard has three grace days
-measured on delivery. Merrow Jets and Larkmoor Satellite have zero. Sequencing by
-who shouts loudest costs on-time performance against the customers who actually
-have no slack.
+**Bond is single-threaded, and that is this week's real constraint.** B3 is the
+only booth that can run bond: six orders, **31.8 coat hours through one cell**, and
+three of those six are the orders waiting on metal. The material delay and the
+single bond booth compound, which is why 4155 and 4164 stay late under every crew
+and overtime combination at two crews. No amount of cleaning capacity touches
+them. Qualifying a second booth for bond, or getting the masked parts a day
+earlier, are the only two things that would — and that is a conversation with
+Tessa, not a scheduling change.
 
-**"81% last quarter" hides one bad month.** Monthly on-time runs 98, 88, 86, 86,
-then **70** in December. The quarter average conceals a single sharp failure, which
-is a different problem with a different fix.
+**"Halvard pays the bills" is half right, and the half that is wrong costs
+on-time.** Halvard does carry the steepest penalty in the book at 2%/day — so Dana
+is right that missing them hurts most. But they also have **three grace days
+measured on delivery**, the most slack of any customer, while Merrow Jets and
+Larkmoor Satellite have **zero days, measured on shipment**. So Halvard should not
+be sequenced first; they are the customer you can most afford to leave until
+Wednesday. Running them early to keep them happy is what pushes the zero-slack
+customers late, and the tool sorts by derived finish-by rather than by who shouts
+loudest.
 
-**Two orders cannot be made at all.** 4137 and 4158 have masked parts arriving at
-08:00 on the day they must ship. Seven orders in total are awaiting material. The
-scheduler currently assumes material is on hand, so these are reported rather than
-modelled — see Known gaps.
+**"81% last quarter" hides one bad month.** Monthly on-time runs 97.7, 88.4, 85.9,
+86.4, then **70.0** in December. October to December averages 80.8%, which is where
+their 81% comes from — so the quarter figure is one sharp failure, not a steady
+state. Against the *original* promised date December is 66.2%. A single bad month is
+a different problem with a different fix from a chronic one.
 
-**Cleandowns run over book 17% of the time**, mean +10 minutes, worst +44. The plan
+**4158 is late at every crew count.** Its masked parts arrive Tuesday 08:00 and it
+needs 3.9 hours of prep before 6.5 hours of coating. With overtime it clears; without,
+no amount of cleaning capacity saves it. The page names it for exactly that reason —
+it is a materials conversation, not a scheduling one.
+
+**Cleandowns run over book 17% of the time**, mean +9.6 minutes, worst +44. The plan
 uses booked times, so it is slightly optimistic by construction.
 
 **I1 has exactly one qualified operator** by training expiry, which is a
@@ -179,7 +214,7 @@ single-point failure the plan does not currently price.
 The *batch by material* rule groups by metal and chemistry. Going further —
 brute-forcing the best of the 5,040 orderings of the seven (metal, chemistry)
 groups — comes to **195 minutes of changeover against 210** for the best metal-only
-order. Fifteen minutes, against 18.5 hours of total cleandown and a crew decision
+order. Fifteen minutes, against 15.2 hours of total cleandown and a crew decision
 worth five orders. I wrote the optimiser, measured it, and left it out.
 
 The same measurement turned up something better: **grouping the queue does not
@@ -192,8 +227,6 @@ next.
 
 ## Known gaps
 
-- **Material readiness is not a constraint.** Seven orders cannot start when the
-  scheduler assumes they can. They are flagged, not scheduled around.
 - **Operator qualification is not modelled**, so I1's single qualified operator is
   reported but not respected. This is where the two-shift structure in `crew_plan`
   would start to bite: if that one qualified person works shift 1, I1 cannot run on
@@ -201,9 +234,10 @@ next.
   `training`, `employees.shift` and `crew_plan` is the next constraint I would add,
   ahead of anything else on this list.
 - **Crew count is a single number for the week**, where `crew_plan` gives it per day
-  and per shift. I had this listed as the next thing to build until I measured it:
-  the constraint saturates at two crews (see below), so per-day capacity would
-  change nothing. It is left out on purpose rather than left undone.
+  and per shift. Thursday carries five spare operators and Friday one, so real
+  cleaning capacity is not flat across the week this models as flat. I measured this
+  as irrelevant earlier and it stopped being irrelevant once material readiness went
+  in — a third crew now clears orders a second cannot. Worth building next.
 - **Booked cleandown times are used**, not the 17% overrun the log shows.
 - **One week only.** Friday overtime is implemented and correct but unreachable
   here, because nothing in this book is due to finish Friday; it would matter for an
