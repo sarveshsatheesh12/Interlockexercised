@@ -3,6 +3,6 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# interview prep and anything the Claude desktop app drops here: mine, not theirs
+# local scratch
 prep/
 Claude outputs/

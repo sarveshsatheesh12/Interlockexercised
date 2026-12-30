@@ -10,24 +10,42 @@ never made a plan and is going to have to defend this one.
 
 ## Running it
 
+**macOS or Linux**
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-PYTHONPATH=. python3 -m uvicorn app.main:app --reload
+python3 -m uvicorn app.main:app
 ```
 
-Then open <http://127.0.0.1:8000>. No build step, no database to set up: it reads
-`data/corvane.db` read-only.
+**Windows (PowerShell)**
 
-Two checks are worth running:
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app
+```
+
+Calling the venv's Python directly avoids PowerShell's execution-policy block on
+`Activate.ps1`. If you would rather activate, `.venv\Scripts\Activate.ps1` works
+once the policy allows it.
+
+Either way, open <http://127.0.0.1:8000>. No build step and no database to set up:
+it reads `data/corvane.db` read-only.
+
+Two checks are worth running, from the same shell:
 
 ```bash
-PYTHONPATH=. python3 -m app.verify     # 88 invariants -> "all checks passed"
-python3 tests/test_ui.py               # clicks every control -> "no problems"
+python3 -m app.verify     # 88 invariants -> "all checks passed"
+python3 tests/test_ui.py  # clicks every control -> "no problems"
 ```
 
-`tests/test_ui.py` needs Playwright (`pip install playwright && playwright install
-chromium`). It is the only extra dependency and the app does not need it.
+(On Windows, `.venv\Scripts\python` in place of `python3`.)
+
+`tests/test_ui.py` needs Playwright: `pip install playwright` then
+`playwright install chromium`. It is the only extra dependency and the app does not
+need it.
 
 ## The week it plans
 
