@@ -15,7 +15,7 @@ import sqlite3
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 TS = "%Y-%m-%d %H:%M"
 
@@ -29,7 +29,9 @@ TS = "%Y-%m-%d %H:%M"
 CAPABILITY_MIN_RUNS = 5
 
 
-CHEMISTRY_CLEAN_MINUTES = 45
+# Fallback only. The real figure is measured from cleaning_log at load time by
+# _chemistry_clean_minutes(); this is what to use if that table is ever empty.
+CHEMISTRY_CLEAN_FALLBACK = 45
 
 
 @dataclass
@@ -64,6 +66,8 @@ class PlanInput:
     capability: dict[str, set[str]]        # line -> product formats it can run
     line_info: dict[str, dict]             # line -> name and stage
     changeover: dict[tuple[str, str], int]  # (from alloy, to alloy) -> minutes
+    chemistry_clean_minutes: int           # measured from cleaning_log, not assumed
+    spare_operators: dict[str, int]        # planning-week date -> operators above baseline
     contracts: dict[str, Contract]
     transit_days: dict[str, int]           # customer -> median pickup to delivery
     downtime: list[tuple[str, datetime, datetime]]
@@ -79,6 +83,56 @@ def _minutes(start: str, finish: str) -> float | None:
         return (datetime.strptime(finish, TS) - datetime.strptime(start, TS)).total_seconds() / 60
     except (TypeError, ValueError):
         return None
+
+
+def _chemistry_clean_minutes(con: sqlite3.Connection) -> int:
+    """How long a cleandown takes when the metal does not change.
+
+    `cleandowns` is a metal-to-metal matrix and has no row for chemistry, but
+    Dana cleans between chromate and chrome-free too. Cleandowns logged with
+    identical from_metal and to_metal can only be that second kind, so their
+    booked time is the chemistry clean. Measured rather than assumed, so the
+    number follows the data if the shop's figure is different.
+    """
+    rows = [
+        r["book_minutes"]
+        for r in _rows(con, "cleaning_log")
+        if r["from_metal"] == r["to_metal"] and r["book_minutes"] is not None
+    ]
+    if not rows:
+        return CHEMISTRY_CLEAN_FALLBACK
+    rows.sort()
+    return int(statistics.median(rows))
+
+
+def _staffing(con: sqlite3.Connection, start: date, end: date) -> dict:
+    """Spare operators per day in the week being planned, from crew_plan.
+
+    There is no cleaning department in `employees`, so a cleaning crew is
+    operators stepped off a line. Anyone rostered above a line's usual
+    complement is therefore someone who could be cleaning instead of producing.
+    The baseline is each line's own median staffing across the whole roster, so
+    it adapts rather than assuming every line normally runs two people.
+    """
+    rows = [r for r in _rows(con, "crew_plan") if r.get("people") is not None]
+    if not rows:
+        return {}
+    baseline: dict[str, float] = {}
+    by_line: dict[str, list[int]] = defaultdict(list)
+    for r in rows:
+        by_line[r["line"]].append(r["people"])
+    for line, people in by_line.items():
+        baseline[line] = statistics.median(people)
+
+    spare: dict[str, int] = {}
+    for r in rows:
+        day = str(r["date"])
+        if not (start.isoformat() <= day <= end.isoformat()):
+            continue
+        extra = r["people"] - baseline.get(r["line"], 2)
+        if extra > 0:
+            spare[day] = spare.get(day, 0) + int(extra)
+    return dict(sorted(spare.items()))
 
 
 def load(db_path: str = "data/corvane.db") -> PlanInput:
@@ -182,17 +236,20 @@ def load(db_path: str = "data/corvane.db") -> PlanInput:
         except (TypeError, ValueError):
             continue
 
-    con.close()
-    return PlanInput(
+    plan = PlanInput(
         orders=orders,
         lines=dict(lines),
         capability=dict(capability),
         line_info=line_info,
         changeover=changeover,
+        chemistry_clean_minutes=_chemistry_clean_minutes(con),
+        spare_operators=_staffing(con, date(2027, 1, 11), date(2027, 1, 15)),
         contracts=contracts,
         transit_days=transit_days,
         downtime=downtime,
     )
+    con.close()
+    return plan
 
 
 if __name__ == "__main__":

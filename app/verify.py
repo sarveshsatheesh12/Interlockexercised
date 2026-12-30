@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from app.data import CHEMISTRY_CLEAN_MINUTES, load
+from app.data import load
 from app.deadlines import WEEK_START, compute
 from app.schedule import (SHIFT_END, SHIFT_END_OVERTIME, SHIFT_START, STRATEGIES, build,
                           working_minutes_between)
@@ -90,7 +90,7 @@ def run(plan_input, deadlines, strategy: str, crews: int, overtime: bool = False
         for i in range(1, len(coat)):
             prev, cur = orders[coat[i - 1].order_id], orders[coat[i].order_id]
             metal = plan_input.changeover.get((prev.alloy, cur.alloy), 0)
-            chem = CHEMISTRY_CLEAN_MINUTES if prev.chemistry != cur.chemistry else 0
+            chem = plan_input.chemistry_clean_minutes if prev.chemistry != cur.chemistry else 0
             want = max(metal, chem)
             if coat[i].changeover_minutes != want:
                 bad.append(f"{coat[i].order_id} charged {coat[i].changeover_minutes} want {want}")

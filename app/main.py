@@ -208,6 +208,21 @@ def api_plan(crews: int = 2, overtime: bool = False) -> JSONResponse:
         "demand_hours": round(sum(o.hours["coat"] for o in plan_input.orders), 1),
         "crews": crews,
         "overtime": overtime,
+        # What each crew count is worth, so the page can justify its default
+        # instead of asking Tessa to pick a number she has no basis to pick.
+        # Three is included to show the constraint saturates at two.
+        "chemistry_clean_minutes": plan_input.chemistry_clean_minutes,
+        "spare_operators": plan_input.spare_operators,
+        "crew_comparison": [
+            {
+                "crews": n,
+                "late": len(build(plan_input, deadlines, "deadline", crews=n, overtime=overtime).late),
+                "idle_hours": round(
+                    build(plan_input, deadlines, "deadline", crews=n, overtime=overtime).crew_wait_hours, 1
+                ),
+            }
+            for n in (1, 2, 3)
+        ],
         "line_info": plan_input.line_info,
         "capability": {k: sorted(v) for k, v in plan_input.capability.items()},
         "stages": {s: plan_input.lines[s] for s in ("prep", "coat", "inspect")},

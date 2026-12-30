@@ -219,6 +219,40 @@ function draw(){
   drawDetail(s);
 }
 
+function rosterPhrase() {
+  // Only claim what crew_plan actually shows for the week being planned.
+  const sp = DATA.spare_operators || {};
+  const days = Object.keys(sp);
+  if (!days.length) return 'No staffing sheet for this week.';
+  const vals = days.map(d => sp[d]);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const peak = days[vals.indexOf(hi)];
+  const name = new Date(peak + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+  const span = lo === hi ? `${lo}` : `${lo} to ${hi}`;
+  return `The roster has ${span} operators above baseline each day, ${hi} on ${name}.`;
+}
+
+function crewNote() {
+  const c = DATA.crew_comparison || [];
+  const at = n => c.find(x => x.crews === n);
+  const one = at(1), two = at(2), three = at(3);
+  if (!one || !two) return '';
+  const plural = n => n === 1 ? '1 order' : `${n} orders`;
+  // The third crew is in the data only to show the constraint stops binding.
+  const saturates = three && three.late === two.late
+    ? ` A third crew saves no orders.`
+    : '';
+  if (two.late === 0 && one.late > 0) {
+    return `Two crews clears the week. One leaves ${plural(one.late)} late.${saturates} `
+         + rosterPhrase();
+  }
+  if (one.late === two.late) {
+    return `Both leave ${plural(two.late)} late, so the second crew only cuts idle time `
+         + `(${one.idle_hours} h to ${two.idle_hours} h).`;
+  }
+  return `One crew leaves ${plural(one.late)} late, two leaves ${plural(two.late)}.${saturates}`;
+}
+
 function overtimeNote(s) {
   if (!overtime) return 'Every day ends at 20:00.';
   const by = s.summary.overtime_by_day || {};
@@ -275,11 +309,12 @@ function drawBar(s, other){
          <button data-c="1" aria-pressed="${crews===1}">1 cleaning crew</button>
          <button data-c="2" aria-pressed="${crews===2}">2 crews</button>
        </div>
+       <p class="note" id="crew-note" style="margin:6px 0 0">${crewNote()}</p>
        <div class="seg" style="margin-top:5px">
          <button data-o="0" aria-pressed="${!overtime}">No overtime</button>
          <button data-o="1" aria-pressed="${overtime}">Overtime if needed</button>
        </div>
-       <p class="note" style="margin:6px 0 0">${overtimeNote(s)}</p>
+       <p class="note" id="overtime-note" style="margin:6px 0 0">${overtimeNote(s)}</p>
        <div class="hint">${hintText(s, other)}</div>
      </div>`;
   el.querySelectorAll('.stat.click').forEach(st => st.onclick = () => {

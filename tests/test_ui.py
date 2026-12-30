@@ -149,12 +149,12 @@ def main() -> int:
         page.wait_for_timeout(1100)
         page.click("button[data-o='0']")
         page.wait_for_timeout(900)
-        off = page.locator(".seg + .note, p.note").first.inner_text()
+        off = page.locator("#overtime-note").inner_text()
         if "20:00" not in off:
             fail(f"overtime off should say the day ends at 20:00, said: {off!r}")
         page.click("button[data-o='1']")
         page.wait_for_timeout(1100)
-        on = page.locator(".seg + .note, p.note").first.inner_text()
+        on = page.locator("#overtime-note").inner_text()
         if on == off:
             fail("overtime note did not change when overtime was switched on")
         if "h of overtime" not in on and "Not needed" not in on:
@@ -162,6 +162,11 @@ def main() -> int:
         blocks_ok(page, "overtime on")
         page.click("button[data-o='0']")
         page.wait_for_timeout(1100)
+        crew = page.locator("#crew-note").inner_text()
+        if "crew" not in crew.lower():
+            fail(f"crew note should explain the crew count, said: {crew!r}")
+        if crew == page.locator("#overtime-note").inner_text():
+            fail("crew note and overtime note render the same text")
         blocks_ok(page, "overtime back off")
         print(f"  ok    note reports consumed overtime ({on[:48]}...)")
 

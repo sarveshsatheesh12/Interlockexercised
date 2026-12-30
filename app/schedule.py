@@ -24,7 +24,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from app.data import CHEMISTRY_CLEAN_MINUTES, Order, PlanInput
+from app.data import Order, PlanInput
 from app.deadlines import WEEK_END, WEEK_START, Deadline
 
 SHIFT_START = time(6, 0)
@@ -313,7 +313,7 @@ def build(
         if line_alloy[line] is None:
             return 0
         metal = plan_input.changeover.get((line_alloy[line], order.alloy), 0)
-        chem = CHEMISTRY_CLEAN_MINUTES if line_chem[line] != order.chemistry else 0
+        chem = plan_input.chemistry_clean_minutes if line_chem[line] != order.chemistry else 0
         return max(metal, chem)
 
     out = Plan(shift_end=SHIFT_END_OVERTIME if overtime else SHIFT_END)

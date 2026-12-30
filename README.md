@@ -64,12 +64,15 @@ shows crew A and crew B overlapping on 50 occasions, with crew B working four da
 before the planning date. `employees` has no cleaning department at all.
 
 `crew_plan` explains all three. It is the daily staffing sheet, and it covers the
-exact week being planned: every day carries **four to eight operators above
-baseline line staffing, with eight on Thursday** — the day everything has to
-finish. There is no cleaning department because a cleaning crew is operators
-stepped off a line, and the roster shows there are spare bodies to step off every
-day of this week. So two simultaneous cleandowns is not an assumption; it is
-staffable from their own plan.
+exact week being planned: every day carries **one to five operators above baseline
+line staffing, with five on Thursday** — the day everything has to finish. Baseline
+is each line's own median staffing across the whole roster rather than a flat
+assumption, so the figure adapts to a shop where lines are normally crewed
+differently. There is no cleaning department because a cleaning crew is operators
+stepped off a line, and the roster shows there are bodies to step off every day of
+this week. So two simultaneous cleandowns is not an assumption; it is staffable
+from their own plan, and the page reads that from `crew_plan` at load rather than
+taking my word for it.
 
 The toggle stays, because staffing is a daily decision Tessa may need to override,
 and because the gap between one crew and two is the most important number on the
@@ -116,6 +119,12 @@ rate. **Not one row was booked at matrix + 45.** So the rule is
 standard is higher. Missing this hides about five hours of cleandown a week and
 three late orders.
 
+The 45 is **measured from `cleaning_log` at load time**, not written into the
+source. If Corvane's chemistry clean were 30 minutes, the tool would charge 30. The
+first version of this had the number hardcoded after I derived it by hand, which is
+the same mistake as not reading `crew_plan` — the evidence was in the data and the
+code still only had my conclusion.
+
 **`tables.csv` is the most useful file in `data/`, and it is 2 KB.** It gives the
 provenance and last-updated date of all 43 tables, which is what tells you which
 duplicate to trust. `rates` was last updated **2025-11-03** and `time_studies`
@@ -127,9 +136,21 @@ the office system, and Dana says the office system is always a day behind, while
 clean, the floor data won — and `tables.csv` is why that was the defensible call
 rather than a hunch.
 
-**The second cleaning crew is worth five orders.** With one crew, five of the 22
-are late. With two, none are. `crew_plan` says two is staffable every day of this
-week. Nothing else on the page comes close — overtime
+**The second cleaning crew is worth five orders, and the third is worth nothing.**
+
+| crews | late | booth idle |
+|---|---|---|
+| 1 | 5 | 57.2 h |
+| 2 | **0** | 4.7 h |
+| 3 | 0 | 0.2 h |
+| 4 | 0 | 0.2 h |
+
+Two is not a floor I hope is sufficient — it is the knee of the curve, the point
+where the constraint stops binding. A third crew buys 4.5 hours of booth idle and
+zero orders; a fourth buys nothing measurable at all. `crew_plan` says two is
+staffable every day of this week, so the recommendation is both justified and
+achievable. The page states this under the toggle rather than asking Tessa to pick
+a number she has no basis to pick. Nothing else on the page comes close — overtime
 rescues one order, and perfect changeover sequencing is worth 15 minutes (see
 below). If Tessa gets one decision right this week, it is this one.
 
@@ -180,8 +201,9 @@ next.
   `training`, `employees.shift` and `crew_plan` is the next constraint I would add,
   ahead of anything else on this list.
 - **Crew count is a single number for the week**, where `crew_plan` gives it per day
-  and per shift. Thursday has eight spare operators and Monday four, so the real
-  cleaning capacity varies across exactly the week being planned.
+  and per shift. I had this listed as the next thing to build until I measured it:
+  the constraint saturates at two crews (see below), so per-day capacity would
+  change nothing. It is left out on purpose rather than left undone.
 - **Booked cleandown times are used**, not the 17% overrun the log shows.
 - **One week only.** Friday overtime is implemented and correct but unreachable
   here, because nothing in this book is due to finish Friday; it would matter for an
