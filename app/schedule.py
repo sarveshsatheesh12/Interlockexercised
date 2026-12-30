@@ -309,7 +309,24 @@ def build(
     line_chem: dict[str, str | None] = {l: None for l in coat_lines}
     prep_busy: dict[str, list[tuple[datetime, datetime]]] = {l: [] for l in prep_lines}
     bench_free = {l: week_open for l in inspect_lines}
-    crew_free = [week_open] * crews
+    # A crew is a set of busy intervals, not a "free from" time. Orders are placed
+    # in deadline order rather than time order, so a crew handed a Wednesday
+    # cleandown must still be available on Monday. Tracking a single next-free
+    # timestamp made that crew look busy for the whole week in between.
+    crew_busy: list[list[tuple[datetime, datetime]]] = [[] for _ in range(crews)]
+
+    def crew_slot(at: datetime, minutes: float, cap: time) -> tuple[datetime, int]:
+        """Earliest moment from `at` when some crew can run `minutes` of cleandown."""
+        t = start_within_shift(at, minutes, cap)
+        for _ in range(200):                       # bounded: the week is finite
+            finish = advance(t, minutes, cap)
+            for i, busy in enumerate(crew_busy):
+                if all(not (bs < finish and t < be) for bs, be in busy):
+                    return t, i
+            blocking = [be for busy in crew_busy for bs, be in busy
+                        if bs < finish and t < be]
+            t = start_within_shift(snap(min(blocking), cap), minutes, cap)
+        return t, 0
 
     def changeover_for(line: str, order) -> int:
         """Minutes of cleandown before `order` can run on `line`.
@@ -355,8 +372,7 @@ def build(
                 minutes = changeover_for(line, order)
                 if minutes:
                     # The changeover needs the crew. If the crew is busy the line waits.
-                    first_free = min(crew_free)
-                    clean_start = start_within_shift(max(line_free[line], first_free, release), minutes, cap)
+                    clean_start, _ = crew_slot(max(line_free[line], release), minutes, cap)
                     # Only time lost to the crew being busy counts here. The booth
                     # may also be idle waiting for metal to arrive, which is a
                     # materials problem, not a cleaning one -- counting it as crew
@@ -389,13 +405,8 @@ def build(
 
         end, line, minutes, wait, clean_start, start = best
         if minutes:
-            # Give it to a crew that is actually free when the cleandown starts,
-            # not merely the one that frees up earliest overall.
-            idx = next(
-                (i for i, free in enumerate(crew_free) if free <= clean_start),
-                crew_free.index(min(crew_free)),
-            )
-            crew_free[idx] = advance(clean_start, minutes, cap)
+            _, idx = crew_slot(clean_start, minutes, cap)
+            crew_busy[idx].append((clean_start, advance(clean_start, minutes, cap)))
         line_free[line] = end
         line_alloy[line] = order.alloy
         line_chem[line] = order.chemistry

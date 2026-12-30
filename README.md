@@ -130,12 +130,12 @@ rate. **Not one row was booked at matrix + 45.** So the rule is
 `max(metal, 45 if chemistry changes)`: the line is cleaned once, to whichever
 standard is higher.
 
-What it is worth is less dramatic than it first looked, and the honest version is
-more interesting. Charging it costs 0.7 hours of extra cleandown on this book — and
-produces *three* late orders rather than four. Pricing a changeover correctly
-changed the sequence, and the sequence change outweighed the cost. That is a
-greedy heuristic being non-monotone, not the rule paying for itself, and it is a
-reminder that this is a heuristic rather than a solver.
+Charging it costs 0.7 hours of extra cleandown and takes the week from **four late
+orders to one**. Pricing a changeover correctly changed the sequence, and the better
+sequence was worth far more than the extra cleaning. The rule pays for itself many
+times over — which is a good argument for the general principle that a planning tool
+should model the costs it actually incurs rather than the ones its schema happens to
+record.
 
 The 45 is **measured from `cleaning_log` at load time**, not written into the
 source. If Corvane's chemistry clean were 30 minutes, the tool would charge 30. The
@@ -154,33 +154,36 @@ the office system, and Dana says the office system is always a day behind, while
 clean, the floor data won — and `tables.csv` is why that was the defensible call
 rather than a hunch.
 
-**The second cleaning crew is worth five orders.**
+**The second cleaning crew is worth two orders, and the third is worth nothing.**
 
-| crews | late | with overtime | booth idle waiting on a cleaner |
-|---|---|---|---|
-| 1 | 8 | 2 | 37.6 h |
-| 2 | **3** | **2** | 16.6 h |
-| 3 | 1 | 0 | 1.4 h |
+| crews | late | with overtime | booth idle waiting on a cleaner | cleaning |
+|---|---|---|---|---|
+| 1 | 3 | **0** | 13.1 h | 17.8 h |
+| 2 | **1** | **0** | 3.1 h | 15.2 h |
+| 3 | 1 | 0 | 1.4 h | 15.2 h |
 
-`crew_plan` says two crews is staffable every day of this week, which is why two is
-the default. A third would clear more, and the roster has five spare operators on
-Thursday, so it is not impossible — but it is a staffing argument Tessa would have
-to win, not a dial she can turn.
+Two crews is the knee of the curve: it takes three late orders down to one, cuts
+booth idle from 13.1 hours to 3.1, and saves 2.6 hours of cleaning outright by
+letting the sequence avoid expensive changeovers. A third crew changes neither the
+late count nor the cleaning time. `crew_plan` says two is staffable every day of
+this week, so the recommendation is both the best value and achievable.
 
-The page states this under the toggle rather than asking her to pick a number she
-has no basis to pick, and it names the orders that **no** crew count fixes, so she
-does not spend her one lever on them. Nothing else on the page comes close — overtime
+**Overtime clears the week at any crew count.** 0.9 hours on one Tuesday with two
+crews; 1.4 hours with one. That is the cheapest lever on the page, and it is
+cheaper than the second crew — though the second crew is what makes the week
+comfortable rather than exactly feasible.
+
+The page states this under the toggle rather than asking Tessa to pick a number she
+has no basis to pick, and it names the orders no crew count fixes. Nothing else on the page comes close — overtime
 rescues one order, and perfect changeover sequencing is worth 15 minutes (see
 below). If Tessa gets one decision right this week, it is this one.
 
-**Bond is single-threaded, and that is this week's real constraint.** B3 is the
-only booth that can run bond: six orders, **31.8 coat hours through one cell**, and
-three of those six are the orders waiting on metal. The material delay and the
-single bond booth compound, which is why 4155 and 4164 stay late under every crew
-and overtime combination at two crews. No amount of cleaning capacity touches
-them. Qualifying a second booth for bond, or getting the masked parts a day
-earlier, are the only two things that would — and that is a conversation with
-Tessa, not a scheduling change.
+**Bond is single-threaded.** B3 is the only booth that can run bond: six orders,
+**31.8 coat hours through one cell**, against roughly 56 booth hours in the four
+production days. It fits, but with no slack — and three of those six orders are the
+ones waiting on metal. With one crew and no overtime it is the first thing to break
+(4164 goes late). At two crews it holds. It is the part of this shop with the least
+headroom, and the first place a surprise will land.
 
 **"Halvard pays the bills" is half right, and the half that is wrong costs
 on-time.** Halvard does carry the steepest penalty in the book at 2%/day — so Dana
@@ -198,10 +201,12 @@ their 81% comes from — so the quarter figure is one sharp failure, not a stead
 state. Against the *original* promised date December is 66.2%. A single bad month is
 a different problem with a different fix from a chronic one.
 
-**4158 is late at every crew count.** Its masked parts arrive Tuesday 08:00 and it
-needs 3.9 hours of prep before 6.5 hours of coating. With overtime it clears; without,
-no amount of cleaning capacity saves it. The page names it for exactly that reason —
-it is a materials conversation, not a scheduling one.
+**4158 is the only order late at every crew count.** Its masked parts arrive Tuesday
+08:00 and it needs 3.9 hours of prep before 6.5 hours of coating — 10.4 hours of work
+starting at 08:00, which does not fit before 20:00 once its cleandown is added, but
+does fit before 22:00. One crew, two crews or three makes no difference; 0.9 hours of
+overtime does. It is a materials conversation wearing a scheduling costume, and the
+page names it so Tessa does not spend her staffing lever on it.
 
 **Cleandowns run over book 17% of the time**, mean +9.6 minutes, worst +44. The plan
 uses booked times, so it is slightly optimistic by construction.
@@ -214,8 +219,9 @@ single-point failure the plan does not currently price.
 The *batch by material* rule groups by metal and chemistry. Going further —
 brute-forcing the best of the 5,040 orderings of the seven (metal, chemistry)
 groups — comes to **195 minutes of changeover against 210** for the best metal-only
-order. Fifteen minutes, against 15.2 hours of total cleandown and a crew decision
-worth five orders. I wrote the optimiser, measured it, and left it out.
+order. Fifteen minutes, against 15.2 hours of total cleandown, a crew decision
+worth two orders and an overtime hour worth the rest of them. I wrote the
+optimiser, measured it, and left it out.
 
 The same measurement turned up something better: **grouping the queue does not
 group the machines.** Three booths run in parallel and each pays for its own
@@ -235,9 +241,9 @@ next.
   ahead of anything else on this list.
 - **Crew count is a single number for the week**, where `crew_plan` gives it per day
   and per shift. Thursday carries five spare operators and Friday one, so real
-  cleaning capacity is not flat across the week this models as flat. I measured this
-  as irrelevant earlier and it stopped being irrelevant once material readiness went
-  in — a third crew now clears orders a second cannot. Worth building next.
+  cleaning capacity is not flat across the week this models as flat. With a third
+  crew worth nothing on this book it would change no answer here, but it would on a
+  busier week.
 - **Booked cleandown times are used**, not the 17% overrun the log shows.
 - **One week only.** Friday overtime is implemented and correct but unreachable
   here, because nothing in this book is due to finish Friday; it would matter for an
